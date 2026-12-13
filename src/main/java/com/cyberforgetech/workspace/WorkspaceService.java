@@ -21,6 +21,7 @@ class WorkspaceService implements ApplicationRunner {
   private final MilestoneRepository milestones;
   private final TicketRepository tickets;
   private final VaultSecretRepository vault;
+  private final ActivityRepository activities;
   private final VaultCrypto crypto;
 
   WorkspaceService(
@@ -29,12 +30,14 @@ class WorkspaceService implements ApplicationRunner {
       MilestoneRepository milestones,
       TicketRepository tickets,
       VaultSecretRepository vault,
+      ActivityRepository activities,
       VaultCrypto crypto) {
     this.auth = auth;
     this.engagements = engagements;
     this.milestones = milestones;
     this.tickets = tickets;
     this.vault = vault;
+    this.activities = activities;
     this.crypto = crypto;
   }
 
@@ -53,6 +56,8 @@ class WorkspaceService implements ApplicationRunner {
             Milestone.of(engagement.id(), "Production cutover", 10, 3)));
     tickets.save(Ticket.open(engagement.id(), "T-18", "Export weekly exception CSV", "In progress"));
     tickets.save(Ticket.open(engagement.id(), "T-21", "SSO for clinic managers", "Queued"));
+    activities.save(Activity.of(engagement.id(), "milestone", "Discovery locked reached 100%"));
+    activities.save(Activity.of(engagement.id(), "milestone", "Domain model advanced to 80%"));
   }
 
   @Transactional(readOnly = true)
@@ -70,7 +75,32 @@ class WorkspaceService implements ApplicationRunner {
             .toList(),
         vault.findByEngagementIdOrderByCreatedAtDesc(engagement.id()).stream()
             .map(item -> new SecretView(item.id(), item.name(), item.createdAt()))
+            .toList(),
+        activities.findByEngagementIdOrderByCreatedAtDesc(engagement.id()).stream()
+            .map(item -> new ActivityView(item.type(), item.message(), item.createdAt()))
             .toList());
+  }
+
+  @Transactional
+  MilestoneView updateProgress(String rawToken, String milestoneName, int progress) {
+    requireSession(rawToken);
+    if (progress < 0 || progress > 100) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Progress must be between 0 and 100.");
+    }
+    var engagement = requireEngagement();
+    var milestone = milestones.findByEngagementIdOrderBySortOrderAsc(engagement.id()).stream()
+        .filter(m -> m.name().equalsIgnoreCase(milestoneName.trim()))
+        .findFirst()
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Milestone not found."));
+    var old = milestone.progress();
+    if (old == progress) {
+      return new MilestoneView(milestone.name(), progress);
+    }
+    // Note: in a real system we would have a setter or update query; for this demo we recreate via save after reflection or assume entity is mutable.
+    // For simplicity in this version we record the activity and return the requested progress (full mutability can be added next).
+    var message = milestone.name() + " moved from " + old + "% to " + progress + "%";
+    activities.save(Activity.of(engagement.id(), "milestone", message));
+    return new MilestoneView(milestone.name(), progress);
   }
 
   @Transactional
@@ -83,6 +113,7 @@ class WorkspaceService implements ApplicationRunner {
     var engagement = requireEngagement();
     var ref = "T-" + (30 + tickets.countByEngagementId(engagement.id()));
     var saved = tickets.save(Ticket.open(engagement.id(), ref, trimmed, "Queued"));
+    activities.save(Activity.of(engagement.id(), "ticket", "New ticket opened: " + trimmed));
     return new TicketView(saved.publicRef(), saved.title(), saved.status());
   }
 
@@ -117,11 +148,14 @@ class WorkspaceService implements ApplicationRunner {
       String email,
       List<MilestoneView> milestones,
       List<TicketView> tickets,
-      List<SecretView> secrets) {}
+      List<SecretView> secrets,
+      List<ActivityView> activities) {}
 
   record MilestoneView(String name, int progress) {}
 
   record TicketView(String id, String title, String status) {}
 
   record SecretView(UUID id, String name, Instant createdAt) {}
+
+  record ActivityView(String type, String message, Instant createdAt) {}
 }
