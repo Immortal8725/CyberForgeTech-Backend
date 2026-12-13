@@ -82,7 +82,7 @@ class WorkspaceService implements ApplicationRunner {
   }
 
   @Transactional
-  MilestoneView updateProgress(String rawToken, String milestoneName, int progress) {
+  MilestoneView updateProgress(String rawToken, String milestoneName, int progress, String note) {
     requireSession(rawToken);
     if (progress < 0 || progress > 100) {
       throw new ApiException(HttpStatus.BAD_REQUEST, "Progress must be between 0 and 100.");
@@ -93,12 +93,17 @@ class WorkspaceService implements ApplicationRunner {
         .findFirst()
         .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Milestone not found."));
     var old = milestone.progress();
-    if (old == progress) {
+    var trimmedNote = note == null ? "" : note.trim();
+    if (old == progress && trimmedNote.isEmpty()) {
       return new MilestoneView(milestone.name(), progress);
     }
-    milestone.updateProgress(progress);
-    milestones.save(milestone);
-    var message = milestone.name() + " moved from " + old + "% to " + progress + "%";
+    if (old != progress) {
+      milestone.updateProgress(progress);
+      milestones.save(milestone);
+    }
+    var message = trimmedNote.isEmpty()
+        ? milestone.name() + " moved from " + old + "% to " + progress + "%"
+        : milestone.name() + " is now " + progress + "%. " + trimmedNote;
     activities.save(Activity.of(engagement.id(), "milestone", message));
     return new MilestoneView(milestone.name(), progress);
   }
