@@ -46,6 +46,7 @@ class WorkspaceController {
       @RequestBody Map<String, Object> body) {
     var name = String.valueOf(body.getOrDefault("name", ""));
     var progress = body.get("progress") instanceof Number n ? n.intValue() : -1;
-    return workspace.updateProgress(token, name, progress);
+    var note = body.get("note") == null ? "" : String.valueOf(body.get("note"));
+    return workspace.updateProgress(token, name, progress, note);
   }
 }
