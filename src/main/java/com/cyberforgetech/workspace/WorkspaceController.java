@@ -39,4 +39,13 @@ class WorkspaceController {
       @RequestBody Map<String, String> body) {
     return workspace.addSecret(token, body.get("name"), body.get("value"));
   }
+
+  @PostMapping("/progress")
+  WorkspaceService.MilestoneView progress(
+      @CookieValue(name = AuthCookies.SESSION, required = false) String token,
+      @RequestBody Map<String, Object> body) {
+    var name = String.valueOf(body.getOrDefault("name", ""));
+    var progress = body.get("progress") instanceof Number n ? n.intValue() : -1;
+    return workspace.updateProgress(token, name, progress);
+  }
 }
