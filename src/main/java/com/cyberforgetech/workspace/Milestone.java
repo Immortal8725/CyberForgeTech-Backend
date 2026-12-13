@@ -43,6 +43,10 @@ class Milestone {
     return progress;
   }
 
+  void updateProgress(int progress) {
+    this.progress = progress;
+  }
+
   int sortOrder() {
     return sortOrder;
   }
