@@ -96,8 +96,8 @@ class WorkspaceService implements ApplicationRunner {
     if (old == progress) {
       return new MilestoneView(milestone.name(), progress);
     }
-    // Note: in a real system we would have a setter or update query; for this demo we recreate via save after reflection or assume entity is mutable.
-    // For simplicity in this version we record the activity and return the requested progress (full mutability can be added next).
+    milestone.updateProgress(progress);
+    milestones.save(milestone);
     var message = milestone.name() + " moved from " + old + "% to " + progress + "%";
     activities.save(Activity.of(engagement.id(), "milestone", message));
     return new MilestoneView(milestone.name(), progress);
